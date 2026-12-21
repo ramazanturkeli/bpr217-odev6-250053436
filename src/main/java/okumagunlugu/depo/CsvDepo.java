@@ -18,20 +18,26 @@ import java.util.List;
 public class CsvDepo {
     private final Path kitapDosyasi;
     private final Path oturumDosyasi;
+    private int atlananSatirSayisi;
 
     public CsvDepo(Path kitapDosyasi, Path oturumDosyasi) {
         this.kitapDosyasi = kitapDosyasi;
         this.oturumDosyasi = oturumDosyasi;
     }
 
+    public int getAtlananSatirSayisi() {
+        return atlananSatirSayisi;
+    }
+
     public List<Kitap> kitaplariYukle() {
         List<Kitap> kitaplar = new ArrayList<>();
+        atlananSatirSayisi = 0;
+
         if (kitapDosyasi == null || !Files.exists(kitapDosyasi)) {
             return kitaplar;
         }
 
         int yuklenen = 0;
-        int atlanan = 0;
 
         try (BufferedReader br = Files.newBufferedReader(kitapDosyasi, StandardCharsets.UTF_8)) {
             String satir;
@@ -47,7 +53,7 @@ public class CsvDepo {
 
                 String[] parcalar = satir.split(";", -1);
                 if (parcalar.length < 7) {
-                    atlanan++;
+                    atlananSatirSayisi++;
                     System.out.println("Uyarı: kitaplar.csv " + satirNo + ". satır atlandı: eksik sütun.");
                     continue;
                 }
@@ -65,7 +71,7 @@ public class CsvDepo {
                     kitaplar.add(kitap);
                     yuklenen++;
                 } catch (IllegalArgumentException e) {
-                    atlanan++;
+                    atlananSatirSayisi++;
                     System.out.println("Uyarı: kitaplar.csv " + satirNo + ". satır atlandı: " + e.getMessage());
                 }
             }
@@ -73,35 +79,31 @@ public class CsvDepo {
             System.out.println("Uyarı: kitaplar.csv okunamadı: " + e.getMessage());
         }
 
-        System.out.println("Kitap yükleme tamamlandı. Yüklendi: " + yuklenen + ", Atlandı: " + atlanan);
+        System.out.println("Kitap yükleme tamamlandı. Yüklendi: " + yuklenen + ", Atlandı: " + atlananSatirSayisi);
         return kitaplar;
     }
 
-    public void kitaplariKaydet(List<Kitap> kitaplar) {
+    public void kitaplariKaydet(List<Kitap> kitaplar) throws IOException {
         if (kitapDosyasi == null) {
-            return;
+            throw new IOException("Kitap dosyası yolu tanımlı değil.");
         }
-        try {
-            if (kitapDosyasi.getParent() != null) {
-                Files.createDirectories(kitapDosyasi.getParent());
-            }
-            try (BufferedWriter bw = Files.newBufferedWriter(kitapDosyasi, StandardCharsets.UTF_8)) {
-                bw.write("kitapKodu;baslik;yazar;tur;sayfaSayisi;durum;puan");
+        if (kitapDosyasi.getParent() != null) {
+            Files.createDirectories(kitapDosyasi.getParent());
+        }
+        try (BufferedWriter bw = Files.newBufferedWriter(kitapDosyasi, StandardCharsets.UTF_8)) {
+            bw.write("kitapKodu;baslik;yazar;tur;sayfaSayisi;durum;puan");
+            bw.newLine();
+            for (Kitap k : kitaplar) {
+                bw.write(String.join(";",
+                        k.getKitapKodu(),
+                        k.getBaslik(),
+                        k.getYazar(),
+                        k.getTur().name(),
+                        String.valueOf(k.getSayfaSayisi()),
+                        k.getDurum().name(),
+                        String.valueOf(k.getPuan())));
                 bw.newLine();
-                for (Kitap k : kitaplar) {
-                    bw.write(String.join(";",
-                            k.getKitapKodu(),
-                            k.getBaslik(),
-                            k.getYazar(),
-                            k.getTur().name(),
-                            String.valueOf(k.getSayfaSayisi()),
-                            k.getDurum().name(),
-                            String.valueOf(k.getPuan())));
-                    bw.newLine();
-                }
             }
-        } catch (IOException e) {
-            System.out.println("Uyarı: kitaplar.csv yazılamadı: " + e.getMessage());
         }
     }
 
@@ -125,6 +127,7 @@ public class CsvDepo {
 
                 String[] parcalar = satir.split(";", -1);
                 if (parcalar.length < 3) {
+                    atlananSatirSayisi++;
                     System.out.println("Uyarı: oturumlar.csv " + satirNo + ". satır atlandı: eksik sütun.");
                     continue;
                 }
@@ -136,6 +139,7 @@ public class CsvDepo {
                     String not = (parcalar.length >= 4) ? parcalar[3].trim() : "";
                     oturumlar.add(new OkumaOturumu(kod, tarih, sayfa, not));
                 } catch (IllegalArgumentException e) {
+                    atlananSatirSayisi++;
                     System.out.println("Uyarı: oturumlar.csv " + satirNo + ". satır atlandı: " + e.getMessage());
                 }
             }
@@ -145,28 +149,24 @@ public class CsvDepo {
         return oturumlar;
     }
 
-    public void oturumlariKaydet(List<OkumaOturumu> oturumlar) {
+    public void oturumlariKaydet(List<OkumaOturumu> oturumlar) throws IOException {
         if (oturumDosyasi == null) {
-            return;
+            throw new IOException("Oturum dosyası yolu tanımlı değil.");
         }
-        try {
-            if (oturumDosyasi.getParent() != null) {
-                Files.createDirectories(oturumDosyasi.getParent());
-            }
-            try (BufferedWriter bw = Files.newBufferedWriter(oturumDosyasi, StandardCharsets.UTF_8)) {
-                bw.write("kitapKodu;tarih;okunanSayfa;not");
+        if (oturumDosyasi.getParent() != null) {
+            Files.createDirectories(oturumDosyasi.getParent());
+        }
+        try (BufferedWriter bw = Files.newBufferedWriter(oturumDosyasi, StandardCharsets.UTF_8)) {
+            bw.write("kitapKodu;tarih;okunanSayfa;not");
+            bw.newLine();
+            for (OkumaOturumu o : oturumlar) {
+                bw.write(String.join(";",
+                        o.getKitapKodu(),
+                        o.getTarih().toString(),
+                        String.valueOf(o.getOkunanSayfa()),
+                        o.getNot()));
                 bw.newLine();
-                for (OkumaOturumu o : oturumlar) {
-                    bw.write(String.join(";",
-                            o.getKitapKodu(),
-                            o.getTarih().toString(),
-                            String.valueOf(o.getOkunanSayfa()),
-                            o.getNot()));
-                    bw.newLine();
-                }
             }
-        } catch (IOException e) {
-            System.out.println("Uyarı: oturumlar.csv yazılamadı: " + e.getMessage());
         }
     }
 }

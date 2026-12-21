@@ -6,12 +6,15 @@ import okumagunlugu.model.OkumaDurumu;
 import okumagunlugu.model.OkumaOturumu;
 import okumagunlugu.model.Tur;
 
+import java.io.IOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 public class OkumaServisi {
     private final CsvDepo depo;
@@ -22,6 +25,10 @@ public class OkumaServisi {
         this.depo = depo;
         this.kitaplar = new ArrayList<>(depo.kitaplariYukle());
         this.oturumlar = new ArrayList<>(depo.oturumlariYukle());
+    }
+
+    public int getAtlananSatirSayisi() {
+        return depo.getAtlananSatirSayisi();
     }
 
     public List<Kitap> getKitaplar() {
@@ -42,44 +49,85 @@ public class OkumaServisi {
                 .findFirst();
     }
 
-    public void kitapEkle(Kitap yeniKitap) {
+    public List<Kitap> filtrele(Predicate<Kitap> kosul) {
+        if (kosul == null) {
+            return getKitaplar();
+        }
+        return kitaplar.stream()
+                .filter(kosul)
+                .collect(Collectors.toList());
+    }
+
+    public void kitapEkle(Kitap yeniKitap) throws IOException {
         if (yeniKitap == null) {
             throw new IllegalArgumentException("Kitap boş olamaz.");
+        }
+        if (yeniKitap.getKitapKodu() == null || yeniKitap.getKitapKodu().isBlank()) {
+            throw new IllegalArgumentException("Kitap kodu boş olamaz.");
+        }
+        if (yeniKitap.getBaslik() == null || yeniKitap.getBaslik().isBlank()) {
+            throw new IllegalArgumentException("Kitap başlığı boş olamaz.");
         }
         if (kitapBul(yeniKitap.getKitapKodu()).isPresent()) {
             throw new IllegalArgumentException("Bu kitap kodu zaten mevcut: " + yeniKitap.getKitapKodu());
         }
         kitaplar.add(yeniKitap);
-        depo.kitaplariKaydet(kitaplar);
+        kaydet();
     }
 
-    public void kitapSil(String kitapKodu) {
+    public void kitapSil(String kitapKodu) throws IOException {
         boolean silindi = kitaplar.removeIf(k -> k.getKitapKodu().equalsIgnoreCase(kitapKodu));
         if (!silindi) {
             throw new IllegalArgumentException("Silinecek kitap bulunamadı: " + kitapKodu);
         }
-        depo.kitaplariKaydet(kitaplar);
+        kaydet();
     }
 
-    public void durumVePuanGuncelle(String kitapKodu, OkumaDurumu yeniDurum, int puan) {
+    public void puanVer(String kitapKodu, int puan) throws IOException {
         Kitap kitap = kitapBul(kitapKodu)
                 .orElseThrow(() -> new IllegalArgumentException("Kitap bulunamadı: " + kitapKodu));
+
+        if (kitap.getDurum() != OkumaDurumu.BITTI) {
+            throw new IllegalStateException("Yalnızca bitmiş kitaplara puan verilebilir.");
+        }
+        if (puan < 1 || puan > 5) {
+            throw new IllegalArgumentException("Puan 1 ile 5 arasında olmalıdır.");
+        }
+
+        kitap.setPuan(puan);
+        kaydet();
+    }
+
+    public void durumVePuanGuncelle(String kitapKodu, OkumaDurumu yeniDurum, int puan) throws IOException {
+        Kitap kitap = kitapBul(kitapKodu)
+                .orElseThrow(() -> new IllegalArgumentException("Kitap bulunamadı: " + kitapKodu));
+        if (puan > 0 && yeniDurum != OkumaDurumu.BITTI) {
+            throw new IllegalStateException("Yalnızca bitmiş kitaplara puan verilebilir.");
+        }
         kitap.setDurum(yeniDurum);
         kitap.setPuan(puan);
-        depo.kitaplariKaydet(kitaplar);
+        kaydet();
     }
 
-    public void oturumEkle(String kitapKodu, LocalDate tarih, int okunanSayfa, String not) {
+    public void oturumEkle(String kitapKodu, LocalDate tarih, int okunanSayfa, String not) throws IOException {
         Kitap kitap = kitapBul(kitapKodu)
                 .orElseThrow(() -> new IllegalArgumentException("Kitap bulunamadı: " + kitapKodu));
+        if (okunanSayfa <= 0) {
+            throw new IllegalArgumentException("Okunan sayfa sayısı pozitif olmalıdır.");
+        }
 
-        OkumaOturumu oturum = new OkumaOturumu(kitap.getKitapKodu(), tarih, okunanSayfa, not);
+        LocalDate gecerliTarih = (tarih != null) ? tarih : LocalDate.now();
+        OkumaOturumu oturum = new OkumaOturumu(kitap.getKitapKodu(), gecerliTarih, okunanSayfa, not);
         oturumlar.add(oturum);
 
         if (kitap.getDurum() == OkumaDurumu.OKUNACAK) {
             kitap.setDurum(OkumaDurumu.OKUNUYOR);
-            depo.kitaplariKaydet(kitaplar);
         }
+        kaydet();
+    }
+
+    public void kaydet() throws IOException {
+        depo.kitaplariKaydet(kitaplar);
         depo.oturumlariKaydet(oturumlar);
     }
 
